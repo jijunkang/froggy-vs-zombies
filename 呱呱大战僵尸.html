@@ -16,7 +16,7 @@ html,body{margin:0;padding:0;height:100%;background:#0d2b3a;overflow:hidden}
 /* ================= 呱呱大战僵尸 · 青蛙守护池塘 =================
    收集阳光 → 点卡片 → 点荷叶种青蛙 → 别让僵尸跳进池塘！
 ================================================================ */
-const cv=document.getElementById('cv'),ctx=cv.getContext('2d');
+const cv=document.getElementById('cv');let ctx=cv.getContext('2d');
 window.__errs=[];window.onerror=function(m){window.__errs.push(String(m));return false;};
 const W=1280,H=720,TAU=Math.PI*2;
 const COLS=9,ROWS=5,CW=118,CH=110,LX=170,LY=150;
@@ -387,10 +387,32 @@ function winLevel(){
 function loseLevel(){G.state='lose';SFX.lose();}
 
 /* ---------------- 绘制：场景 ---------------- */
-function drawBackground(t){
+/* 静态背景预烘焙成两张离屏图：BGWATER=水底渐变，BGDECO=岸边+家+芦苇+荷叶（全静态）。
+   动画波光夹在两层之间绘制，层级与原来一致；每帧省掉约 700 条路径操作 */
+let BGWATER=null,BGDECO=null;
+function buildBG(){
+  const mk=()=>{const c=document.createElement('canvas');c.width=Math.round(W*DPR);c.height=Math.round(H*DPR);const g=c.getContext('2d');g.setTransform(DPR,0,0,DPR,0,0);return c;};
+  const prev=ctx;
+  BGWATER=mk();BGDECO=mk();
+  /* 水底 */
+  ctx=BGWATER.getContext('2d');
   const g=ctx.createLinearGradient(0,110,0,H);
   g.addColorStop(0,'#8fd8ef');g.addColorStop(1,'#3e9fc0');
   ctx.fillStyle=g;ctx.fillRect(0,110,W,H-110);
+  /* 岸边+装饰（画在 BGDECO 上，保证盖住波光） */
+  ctx=BGDECO.getContext('2d');
+  ctx.fillStyle='#79c46b';ctx.fillRect(0,104,W,34);
+  ctx.fillStyle='#8fd35c';ctx.fillRect(0,104,W,12);
+  ctx.fillStyle='#63a94f';
+  for(let x=10,k=0;x<W;x+=46,k++)ell(x,138,5+(k*7)%5,4),ctx.fill();
+  drawHouse();
+  drawReeds();
+  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)drawPad(r,c,0);
+  ctx=prev;
+}
+function drawBackground(t){
+  if(!BGWATER)buildBG();
+  ctx.drawImage(BGWATER,0,0,W,H);
   /* 波光 */
   ctx.globalAlpha=.1;ctx.strokeStyle='#ffffff';ctx.lineWidth=3;
   for(let i=0;i<7;i++){
@@ -400,17 +422,7 @@ function drawBackground(t){
     ctx.stroke();
   }
   ctx.globalAlpha=1;
-  /* 岸边 */
-  ctx.fillStyle='#79c46b';ctx.fillRect(0,104,W,34);
-  ctx.fillStyle='#8fd35c';ctx.fillRect(0,104,W,12);
-  ctx.fillStyle='#63a94f';
-  for(let x=10;x<W;x+=46)ell(x,138,RI(4)+5,4),ctx.fill();
-  /* 左边青蛙的家 */
-  drawHouse();
-  /* 右边芦苇 */
-  drawReeds();
-  /* 荷叶格 */
-  for(let r=0;r<ROWS;r++)for(let c=0;c<COLS;c++)drawPad(r,c,t);
+  ctx.drawImage(BGDECO,0,0,W,H);
   /* 荷花点缀 */
   drawLotus(96,214,t);drawLotus(1232,536,t+2);drawLotus(60,646,t+4);
 }
@@ -631,6 +643,9 @@ function drawZombie(x,y,type,t,o){
 }
 
 /* ---------------- 绘制：其他 ---------------- */
+/* 太阳渐变按半径缓存，避免每帧每颗阳光都新建渐变对象 */
+const SUNG={};
+function sunGrad(r){const k=Math.round(r);let g=SUNG[k];if(!g){g=ctx.createRadialGradient(0,0,1,0,0,k);g.addColorStop(0,'#fff6b8');g.addColorStop(1,'#ffd94d');SUNG[k]=g;}return g;}
 function drawSunIcon(x,y,r,t){
   ctx.save();ctx.translate(x,y);
   const p=1+Math.sin(t*4)*.06;
@@ -643,9 +658,7 @@ function drawSunIcon(x,y,r,t){
     ctx.lineTo(Math.cos(a)*r*1.32,Math.sin(a)*r*1.32);
     ctx.lineTo(Math.cos(a+.14)*r*.75,Math.sin(a+.14)*r*.75);
     ctx.closePath();ctx.fill();}
-  const g=ctx.createRadialGradient(0,0,1,0,0,r);
-  g.addColorStop(0,'#fff6b8');g.addColorStop(1,'#ffd94d');
-  ell(0,0,r*.85,r*.85);ctx.fillStyle=g;ctx.fill();
+  ell(0,0,r*.85,r*.85);ctx.fillStyle=sunGrad(r);ctx.fill();
   ctx.restore();
 }
 function drawBoat(b,t){
@@ -1061,8 +1074,7 @@ addEventListener('keydown',e=>{
 
 /* ---------------- 主循环 ---------------- */
 let last=performance.now();
-function loop(now){
-  requestAnimationFrame(loop); // 先调度下一帧，任何意外错误都不会让游戏卡死
+function tick(now){
   const raw=Math.min(.05,(now-last)/1000);last=now;
   const dt=raw*TSCALE;
   if(G&&G.state==='playing')update(dt);
@@ -1077,13 +1089,22 @@ function loop(now){
   render(now/1000);
   /* 卡片冷却 */
   if(G&&G.state==='playing')G.cards.forEach(c=>{if(c.cd>0)c.cd-=dt;});
-  requestAnimationFrame(loop);
 }
-requestAnimationFrame(loop);
-/* 心跳兜底：标签页不可见/WebView 节流导致 rAF 停摆时，仍以慢速推进游戏 */
+function frame(now){
+  requestAnimationFrame(frame); // 每帧只调度一次；此前首尾各调度一次导致回调数每帧翻倍、越玩越卡
+  tick(now);
+}
+buildBG();
+requestAnimationFrame(frame);
+/* 心跳兜底1：Worker 定时器在标签页切走时不被浏览器节流，约 25fps 低速推进 */
+try{
+  const wk=new Worker(URL.createObjectURL(new Blob(['setInterval(function(){postMessage(0)},40);'],{type:'text/javascript'})));
+  wk.onmessage=()=>{const now=performance.now();if(now-last>=38)tick(now);};
+}catch(e){}
+/* 心跳兜底2：页面完全挂起（Worker 也不可用时）后的极慢恢复 */
 setInterval(()=>{
   const now=performance.now();
-  if(now-last>250){ const stamp=now; last=stamp-0.25; loop(stamp); }
+  if(now-last>250)tick(now);
 },120);
 
 /* ---------------- 菜单彩蛋渲染补充 ---------------- */
