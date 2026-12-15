@@ -221,13 +221,13 @@ function startLevel(i){
     sel:-1,net:false,
     banner:{txt:'第 '+(i+1)+' 关 · '+LEVELS[i].name,t:0,dur:2.2},
     skyT:R(3,4.5),dragT:R(28,45),dragon:null,chompT:0,winT:-1,tipShown:false,
-    wordIdx:0,
+    wordIdx:-1,
     sunPop:0,toast:null,ghost:null,mx:-99,my:-99};
 }
 
 /* ---------------- 实体生成 ---------------- */
 /* 阳光带的单词：从本关词池顺序轮换取一个 */
-function sunWord(){const p=SUN_POOLS[G.lv];return WORDS[p[G.wordIdx++%p.length]].en;}
+function sunWord(){const p=SUN_POOLS[G.lv];let i;do{i=RI(p.length);}while(p.length>1&&i===G.wordIdx);G.wordIdx=i;return WORDS[p[i]].en;}
 function spawnSun(x,y,v,fromFlower,word){
   G.suns.push({x,y,v,ty:fromFlower?y+R(6,18):R(LY+40,LY+ROWS*CH-36),
     state:fromFlower?'sit':'fall',life:fromFlower?9:12,fly:0,rot:R(0,TAU),fromFlower:!!fromFlower,word:word||null});
