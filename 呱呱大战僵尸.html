@@ -197,7 +197,7 @@ function startLevel(i){
     sel:-1,net:false,
     banner:{txt:'第 '+(i+1)+' 关 · '+LEVELS[i].name,t:0,dur:2.2},
     skyT:R(3,4.5),dragT:R(28,45),dragon:null,chompT:0,winT:-1,tipShown:false,
-    wordN:0,wordIdx:0,
+    wordIdx:0,
     sunPop:0,toast:null,ghost:null,mx:-99,my:-99};
 }
 
@@ -274,12 +274,10 @@ function update(dt){
   if(G.banner){G.banner.t+=dt;if(G.banner.t>G.banner.dur)G.banner=null;}
   if(G.toast){G.toast.t+=dt;if(G.toast.t>G.toast.dur)G.toast=null;}
 
-  /* 天降阳光（每第 3 个是单词阳光） */
+  /* 天降阳光（每颗都带单词，轮换本关 3 词） */
   G.skyT-=dt;
   if(G.skyT<=0){G.skyT=R(4.2,6);
-    G.wordN++;
-    const wsd=G.wordN%3===0?LEVEL_WORDS[G.lv][G.wordIdx++%LEVEL_WORDS[G.lv].length]:null;
-    spawnSun(R(LX+30,LX+COLS*CW-30),-30,25,false,wsd&&wsd.en);
+    spawnSun(R(LX+30,LX+COLS*CW-30),-30,25,false,LEVEL_WORDS[G.lv][G.wordIdx++%LEVEL_WORDS[G.lv].length].en);
   }
 
   /* 金蜻蜓彩蛋 */
@@ -351,7 +349,7 @@ function updateFrogs(dt){
     const cx=f.x,cy=f.y;
     if(f.role==='sun'){
       f.timer-=dt;
-      if(f.timer<=0){f.timer=5;spawnSun(cx+R(-10,10),cy-26,25,true);SFX.pop();}
+      if(f.timer<=0){f.timer=5;spawnSun(cx+R(-10,10),cy-26,25,true,LEVEL_WORDS[G.lv][G.wordIdx++%LEVEL_WORDS[G.lv].length].en);SFX.pop();}
     }
     if(f.role==='shoot'||f.role==='shoot2'||f.role==='ice'){
       f.st-=dt;
@@ -412,8 +410,6 @@ function updateSuns(dt){
     else if(s.state==='sit'){s.life-=dt;if(s.life<=0)s.state='gone';}
     else if(s.state==='fly'){s.fly+=dt*3;const k=Math.min(1,s.fly);s.x=s.x0+(66-s.x0)*k;s.y=s.y0+(58-s.y0)*k;
       if(k>=1){G.sun+=s.v;G.sunPop=.3;SFX.collect();
-        if(s.word){say(s.word,true);sparkParts(s.x,s.y);
-          G.parts.push({type:'txt',x:s.x,y:s.y-34,vx:0,vy:-38,t:0,dur:1.1,txt:s.word,col:'#2e7d32',size:26});}
         s.state='gone';}}
   }
   G.suns=G.suns.filter(s=>s.state!=='gone');
@@ -1104,10 +1100,13 @@ function onClick(x,y){
     G.sun+=50;G.sunPop=.3;SFX.ding();sparkParts(G.dragon.x,G.dragon.y);
     G.dragon=null;toast('叮！蜻蜓送来 50 阳光！',1.6);return;
   }
-  /* 收阳光（优先） */
+  /* 收阳光（优先）：一点就读出它带的单词 */
   for(const s of G.suns){
     if(s.state!=='fly'&&Math.hypot(x-s.x,y-s.y)<36){
-      s.state='fly';s.x0=s.x;s.y0=s.y;s.fly=0;return;
+      s.state='fly';s.x0=s.x;s.y0=s.y;s.fly=0;
+      if(s.word){say(s.word,true);sparkParts(s.x,s.y);
+        G.parts.push({type:'txt',x:s.x,y:s.y-34,vx:0,vy:-38,t:0,dur:1.1,txt:s.word,col:'#2e7d32',size:26});}
+      return;
     }
   }
   /* 顶栏卡片 */
