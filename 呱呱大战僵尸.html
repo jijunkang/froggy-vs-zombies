@@ -171,6 +171,9 @@ const SUN_POOLS=[
   ['bucket','bomb','zombie','big','slow','egg','moon','tree','net','duck','fish'],
   ['twin','win','boat','pond','home','star','dragonfly','kite','rabbit','banana','milk','mommy','daddy'],
 ];
+/* 单词本：按关卡顺序去重列出全部词（lv=首次出现的关卡），主菜单可翻阅、点卡发音 */
+const BOOK=[];
+SUN_POOLS.forEach((p,li)=>p.forEach(k=>{if(!BOOK.some(b=>b.key===k))BOOK.push({key:k,lv:li});}));
 const PLANT_WORDS={sun:'sun',pea:'pea',twin:'twin',ice:'ice',wall:'wall',bomb:'bomb'};
 const ZWORDS={normal:'zombie',cone:'cone',bucket:'bucket',fast:'run'};
 const LEVELS=[
@@ -205,7 +208,7 @@ function button(x,y,w,h,label,size,id,opts){
 
 /* ---------------- 游戏状态 ---------------- */
 let G=null;          // null = 主菜单
-let MENU={mascot:0,mascotT:0,help:false,croakT:0};
+let MENU={mascot:0,mascotT:0,help:false,croakT:0,book:false,bookPop:null};
 
 function makeZombie(type,row){
   const d=ZTYPES[type];
@@ -890,10 +893,37 @@ function drawMenu(t){
     button(x,y,padW,58,(i+1)+' · '+LEVELS[i].name,22,'level'+i,{bg:locked?'#9db89d':'#63c063',disabled:locked,r:29});
     if(locked)txt('🔒',x+padW-15,y+14,14,'#fff','center');
   }
-  button(W/2-160,600,150,52,'怎么玩？',24,'help',{bg:'#ffb63a',r:26});
-  button(W/2+10,600,150,52,SAVE.muted?'音乐：关':'音乐：开',22,'mute',{bg:SAVE.muted?'#9db89d':'#4fae8f',r:26});
+  button(W/2-249,600,150,52,'单词本',24,'book',{bg:'#5b9bd5',r:26});
+  button(W/2-75,600,150,52,'怎么玩？',24,'help',{bg:'#ffb63a',r:26});
+  button(W/2+99,600,150,52,SAVE.muted?'音乐：关':'音乐：开',22,'mute',{bg:SAVE.muted?'#9db89d':'#4fae8f',r:26});
   txt('给呱呱小勇士的守护游戏',W/2,H-28,17,'#4f9e3c','center');
   if(MENU.help)drawHelp();
+  if(MENU.book)drawBook();
+  if(MENU.bookPop&&MENU.bookPop.t<.5){
+    const c=bookCard(MENU.bookPop.i),k=MENU.bookPop.t/.5;
+    rr(c.x-5,c.y-5,c.w+10,c.h+10,18);ctx.strokeStyle='rgba(224,96,122,'+(1-k).toFixed(3)+')';ctx.lineWidth=4;ctx.stroke();
+  }
+}
+function bookCard(i){const cols=8,cw=126,ch=64,gapX=8,gapY=8;return{x:W/2-560+35+(i%cols)*(cw+gapX),y:150+Math.floor(i/cols)*(ch+gapY),w:cw,h:ch};}
+function drawBook(){
+  ctx.fillStyle='rgba(10,40,55,.55)';ctx.fillRect(0,0,W,H);
+  const px=W/2-560,py=54,pw=1120,ph=616;
+  rr(px,py,pw,ph,26);ctx.fillStyle='#fffbe8';ctx.fill();
+  rr(px,py,pw,ph,26);ctx.strokeStyle='#e0c795';ctx.lineWidth=5;ctx.stroke();
+  txt('单词本',px+pw/2,py+48,40,'#e0607a','center','bold','#fff');
+  txt('共 '+BOOK.length+' 个词 · 点一下卡片听发音',px+pw/2,py+80,18,'#7a5c34','center');
+  const LVC=['#63c063','#4fae8f','#5b9bd5','#e0a34e','#e0607a'];
+  BOOK.forEach((b,i)=>{
+    const c=bookCard(i),w=WORDS[b.key];
+    rr(c.x,c.y,c.w,c.h,14);ctx.fillStyle='#ffffff';ctx.fill();
+    rr(c.x,c.y,c.w,c.h,14);ctx.strokeStyle='#eadfc0';ctx.lineWidth=2;ctx.stroke();
+    txt(w.en,c.x+c.w/2,c.y+27,20,'#e0607a','center','bold');
+    txt(w.zh,c.x+c.w/2,c.y+50,15,'#5d4a2e','center');
+    ctx.beginPath();ctx.arc(c.x+c.w-13,c.y+13,9,0,TAU);ctx.fillStyle=LVC[b.lv];ctx.fill();
+    txt(String(b.lv+1),c.x+c.w-13,c.y+17,12,'#fff','center','bold');
+    UIHITS.push({x:c.x,y:c.y,w:c.w,h:c.h,id:'bkw'+i});
+  });
+  button(px+pw/2-110,py+ph-62,220,50,'返回菜单',24,'closeBook',{bg:'#ffb63a',r:25});
 }
 function drawHelp(){
   ctx.fillStyle='rgba(10,40,55,.55)';ctx.fillRect(0,0,W,H);
@@ -1084,9 +1114,15 @@ function hitUI(x,y){
 function onClick(x,y){
   const id=hitUI(x,y);
   if(!G){ // 菜单
+    if(MENU.book){
+      if(id==='closeBook'){MENU.book=false;return;}
+      if(id&&id.startsWith('bkw')){const b=BOOK[+id.slice(3)];if(b){say(WORDS[b.key].en,true);MENU.bookPop={i:BOOK.indexOf(b),t:0};}return;}
+      return;
+    }
     if(MENU.help){if(id==='closeHelp')MENU.help=false;return;}
     if(id&&id.startsWith('level')){const i=+id.slice(5);if(i+1<=SAVE.unlocked)startLevel(i);else SFX.pop();return;}
     if(id==='help'){MENU.help=true;return;}
+    if(id==='book'){MENU.book=true;return;}
     if(id==='mute'){setMuted(!SAVE.muted);return;}
     const mx=W/2,my=340+Math.sin(MENU.mascotT*2)*10;
     if(Math.hypot(x-mx,y-my)<110)mascotClick();
@@ -1199,6 +1235,7 @@ function tick(now){
     if(MENU.rainParts.length===0)MENU.rainParts=null;
     if(MENU.toast){MENU.toast.t+=raw;if(MENU.toast.t>MENU.toast.dur)MENU.toast=null;}
   }
+  if(!G&&MENU.bookPop){MENU.bookPop.t+=raw;if(MENU.bookPop.t>.6)MENU.bookPop=null;}
   render(now/1000);
   /* 卡片冷却 */
   if(G&&G.state==='playing')G.cards.forEach(c=>{if(c.cd>0)c.cd-=dt;});
