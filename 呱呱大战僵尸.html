@@ -121,11 +121,11 @@ const PLANTS={
 };
 const CARD_ORDER=['sun','pea','wall','ice','bomb','twin'];
 const LEVEL_PLANTS=[
-  ['sun','pea'],
-  ['sun','pea','wall'],
-  ['sun','pea','wall','ice'],
-  ['sun','pea','wall','ice','bomb'],
-  ['sun','pea','wall','ice','bomb','twin'],
+  ['pea'],
+  ['pea','wall'],
+  ['pea','wall','ice'],
+  ['pea','wall','ice','bomb'],
+  ['pea','wall','ice','bomb','twin'],
 ];
 const ZTYPES={
   normal:{hp:190 ,speed:13,name:'普通僵尸'},
@@ -300,10 +300,10 @@ function update(dt){
   if(G.banner){G.banner.t+=dt;if(G.banner.t>G.banner.dur)G.banner=null;}
   if(G.toast){G.toast.t+=dt;if(G.toast.t>G.toast.dur)G.toast=null;}
 
-  /* 天降阳光（每颗都带单词，轮换本关词池） */
+  /* 天降阳光（唯一的阳光来源；每颗都带单词，轮换本关词池） */
   G.skyT-=dt;
-  if(G.skyT<=0){G.skyT=R(4.2,6);
-    spawnSun(R(LX+30,LX+COLS*CW-30),-30,25,false,sunWord());
+  if(G.skyT<=0){G.skyT=R(3.6,5);
+    spawnSun(R(LX+30,LX+COLS*CW-30),-30,50,false,sunWord());
   }
 
   /* 金蜻蜓彩蛋 */
@@ -902,7 +902,7 @@ function drawHelp(){
   rr(px,py,pw,ph,24);ctx.strokeStyle='#e0c795';ctx.lineWidth=4;ctx.stroke();
   txt('怎么玩？',W/2,py+52,36,'#2e7d32','center');
   const steps=[
-    ['收集阳光','天上会掉阳光，向日蛙也会生产阳光。\n用手指点一点阳光，就能收进口袋！','sun'],
+    ['收集阳光','天上会掉阳光，每颗都是大大的！\n用手指点一点阳光，就能收进口袋！','sun'],
     ['种青蛙','点下面的青蛙卡片，再点池塘里的荷叶，\n青蛙就种上去啦。每种青蛙要花阳光哦。','pea'],
     ['守住池塘','僵尸会从右边慢慢走来，还会啃青蛙！\n别让它们跳进青蛙的家。最后有割草小船帮忙。','normal'],
   ];
@@ -1047,7 +1047,7 @@ function drawLose(t){
   const p=drawOverlayPanel('僵尸跳进池塘啦！','#8fa687');
   drawZombie(W/2-80,p.py+210,'normal',t,{});
   drawFrog(W/2+90,p.py+210,1.1,'pea',t,{blink:false});
-  txt('别灰心，再种快一点、多种向日蛙！',W/2,p.py+280,24,'#7a5c34','center');
+  txt('别灰心，收好天上的阳光、多种战斗蛙！',W/2,p.py+280,24,'#7a5c34','center');
   button(W/2-240,p.py+296,220,56,'再试一次',24,'retry',{bg:'#63c063'});
   button(W/2+20,p.py+296,220,56,'回到菜单',24,'menu',{bg:'#8fa0b3'});
 }
