@@ -133,12 +133,28 @@ const ZTYPES={
   bucket:{hp:1250,speed:12,name:'铁桶僵尸'},
   fast  :{hp:150 ,speed:30,name:'疾跑僵尸'},
 };
-/* 每关 3 个单词：种下去、天上掉、僵尸说、胜利星星再读一遍 */
+/* 每关 3 个核心词（僵尸报词/胜利星星用）+ 阳光大词池（每关 8~13 个，越往后越多、老词滚动复习）。
+   词库与《呱呱英语池塘》的 48 词对齐：颜色/数字/动物/家庭称谓取自那边，场景词来自游戏本身 */
 const WORDS={
   sun:{en:'sun',zh:'太阳'},frog:{en:'frog',zh:'青蛙'},zombie:{en:'zombie',zh:'僵尸'},
   wall:{en:'wall',zh:'墙'},cone:{en:'cone',zh:'路障帽'},ice:{en:'ice',zh:'冰'},
   run:{en:'run',zh:'快跑'},bucket:{en:'bucket',zh:'铁桶'},bomb:{en:'bomb',zh:'炸弹'},
   twin:{en:'twin',zh:'双胞胎'},win:{en:'win',zh:'赢啦'},boat:{en:'boat',zh:'小船'},
+  water:{en:'water',zh:'水'},blue:{en:'blue',zh:'蓝色'},
+  one:{en:'one',zh:'一'},two:{en:'two',zh:'二'},three:{en:'three',zh:'三'},
+  four:{en:'four',zh:'四'},five:{en:'five',zh:'五'},
+  flower:{en:'flower',zh:'花'},green:{en:'green',zh:'绿色'},leaf:{en:'leaf',zh:'叶子'},
+  apple:{en:'apple',zh:'苹果'},ball:{en:'ball',zh:'球'},
+  red:{en:'red',zh:'红色'},yellow:{en:'yellow',zh:'黄色'},
+  cat:{en:'cat',zh:'小猫'},dog:{en:'dog',zh:'小狗'},bird:{en:'bird',zh:'小鸟'},
+  pond:{en:'pond',zh:'池塘'},small:{en:'small',zh:'小'},
+  big:{en:'big',zh:'大'},slow:{en:'slow',zh:'慢'},
+  egg:{en:'egg',zh:'蛋'},moon:{en:'moon',zh:'月亮'},tree:{en:'tree',zh:'大树'},
+  net:{en:'net',zh:'网兜'},duck:{en:'duck',zh:'鸭子'},fish:{en:'fish',zh:'鱼'},
+  home:{en:'home',zh:'家'},star:{en:'star',zh:'星星'},dragonfly:{en:'dragonfly',zh:'蜻蜓'},
+  kite:{en:'kite',zh:'风筝'},rabbit:{en:'rabbit',zh:'小兔'},
+  banana:{en:'banana',zh:'香蕉'},milk:{en:'milk',zh:'牛奶'},
+  mommy:{en:'mommy',zh:'妈妈'},daddy:{en:'daddy',zh:'爸爸'},
 };
 const LEVEL_WORDS=[
   [WORDS.sun,WORDS.frog,WORDS.zombie],
@@ -146,6 +162,14 @@ const LEVEL_WORDS=[
   [WORDS.ice,WORDS.run,WORDS.frog],
   [WORDS.bucket,WORDS.bomb,WORDS.zombie],
   [WORDS.twin,WORDS.win,WORDS.boat],
+];
+/* 阳光上的单词轮换池：每关 = 本关核心词 + 之前关卡复习 + 新词（场景/颜色/数字/动物） */
+const SUN_POOLS=[
+  ['sun','frog','zombie','water','blue','one','two','three'],
+  ['wall','cone','sun','flower','green','four','five','leaf','apple','ball'],
+  ['ice','run','frog','red','yellow','cat','dog','bird','pond','small','zombie'],
+  ['bucket','bomb','zombie','big','slow','egg','moon','tree','net','duck','fish'],
+  ['twin','win','boat','pond','home','star','dragonfly','kite','rabbit','banana','milk','mommy','daddy'],
 ];
 const PLANT_WORDS={sun:'sun',pea:'pea',twin:'twin',ice:'ice',wall:'wall',bomb:'bomb'};
 const ZWORDS={normal:'zombie',cone:'cone',bucket:'bucket',fast:'run'};
@@ -202,6 +226,8 @@ function startLevel(i){
 }
 
 /* ---------------- 实体生成 ---------------- */
+/* 阳光带的单词：从本关词池顺序轮换取一个 */
+function sunWord(){const p=SUN_POOLS[G.lv];return WORDS[p[G.wordIdx++%p.length]].en;}
 function spawnSun(x,y,v,fromFlower,word){
   G.suns.push({x,y,v,ty:fromFlower?y+R(6,18):R(LY+40,LY+ROWS*CH-36),
     state:fromFlower?'sit':'fall',life:fromFlower?9:12,fly:0,rot:R(0,TAU),fromFlower:!!fromFlower,word:word||null});
@@ -274,10 +300,10 @@ function update(dt){
   if(G.banner){G.banner.t+=dt;if(G.banner.t>G.banner.dur)G.banner=null;}
   if(G.toast){G.toast.t+=dt;if(G.toast.t>G.toast.dur)G.toast=null;}
 
-  /* 天降阳光（每颗都带单词，轮换本关 3 词） */
+  /* 天降阳光（每颗都带单词，轮换本关词池） */
   G.skyT-=dt;
   if(G.skyT<=0){G.skyT=R(4.2,6);
-    spawnSun(R(LX+30,LX+COLS*CW-30),-30,25,false,LEVEL_WORDS[G.lv][G.wordIdx++%LEVEL_WORDS[G.lv].length].en);
+    spawnSun(R(LX+30,LX+COLS*CW-30),-30,25,false,sunWord());
   }
 
   /* 金蜻蜓彩蛋 */
@@ -349,7 +375,7 @@ function updateFrogs(dt){
     const cx=f.x,cy=f.y;
     if(f.role==='sun'){
       f.timer-=dt;
-      if(f.timer<=0){f.timer=5;spawnSun(cx+R(-10,10),cy-26,25,true,LEVEL_WORDS[G.lv][G.wordIdx++%LEVEL_WORDS[G.lv].length].en);SFX.pop();}
+      if(f.timer<=0){f.timer=5;spawnSun(cx+R(-10,10),cy-26,25,true,sunWord());SFX.pop();}
     }
     if(f.role==='shoot'||f.role==='shoot2'||f.role==='ice'){
       f.st-=dt;
