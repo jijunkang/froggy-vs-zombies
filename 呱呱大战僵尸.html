@@ -43,6 +43,22 @@ let SAVE={unlocked:1,muted:false,rain:false};
 try{const s=localStorage.getItem('froggy-pvz-save');if(s)SAVE=Object.assign(SAVE,JSON.parse(s));}catch(e){}
 function persist(){try{localStorage.setItem('froggy-pvz-save',JSON.stringify(SAVE));}catch(e){}}
 
+/* ---------------- 英语语音（系统自带TTS，免费离线，静音时闭嘴） ---------------- */
+let SAY={last:0};
+function say(word,force){
+  if(SAVE.muted)return;
+  const now=performance.now();
+  if(!force&&now-SAY.last<1200)return;
+  SAY.last=now;
+  try{
+    const ss=window.speechSynthesis;if(!ss)return;
+    ss.cancel();
+    const u=new SpeechSynthesisUtterance(word);
+    u.lang='en-US';u.rate=.85;u.pitch=1.15;u.volume=.9;
+    ss.speak(u);
+  }catch(e){}
+}
+
 /* ---------------- 音效（Web Audio 合成，无外部文件） ---------------- */
 let AC=null,master=null;
 function audio(){
@@ -115,6 +131,22 @@ const ZTYPES={
   bucket:{hp:1250,speed:12,name:'铁桶僵尸'},
   fast  :{hp:150 ,speed:30,name:'疾跑僵尸'},
 };
+/* 每关 3 个单词：种下去、天上掉、僵尸说、胜利星星再读一遍 */
+const WORDS={
+  sun:{en:'sun',zh:'太阳'},frog:{en:'frog',zh:'青蛙'},zombie:{en:'zombie',zh:'僵尸'},
+  wall:{en:'wall',zh:'墙'},cone:{en:'cone',zh:'路障帽'},ice:{en:'ice',zh:'冰'},
+  run:{en:'run',zh:'快跑'},bucket:{en:'bucket',zh:'铁桶'},bomb:{en:'bomb',zh:'炸弹'},
+  twin:{en:'twin',zh:'双胞胎'},win:{en:'win',zh:'赢啦'},boat:{en:'boat',zh:'小船'},
+};
+const LEVEL_WORDS=[
+  [WORDS.sun,WORDS.frog,WORDS.zombie],
+  [WORDS.wall,WORDS.cone,WORDS.sun],
+  [WORDS.ice,WORDS.run,WORDS.frog],
+  [WORDS.bucket,WORDS.bomb,WORDS.zombie],
+  [WORDS.twin,WORDS.win,WORDS.boat],
+];
+const PLANT_WORDS={sun:'sun',pea:'pea',twin:'twin',ice:'ice',wall:'wall',bomb:'bomb'};
+const ZWORDS={normal:'zombie',cone:'cone',bucket:'bucket',fast:'run'};
 const LEVELS=[
   {name:'初到池塘',waves:[
     [6,{n:1}],[26,{n:2}],[46,{n:3}],[66,{n:3}],[86,{n:5,big:1}]]},
@@ -152,7 +184,7 @@ let MENU={mascot:0,mascotT:0,help:false,croakT:0};
 function makeZombie(type,row){
   const d=ZTYPES[type];
   return {type,row,x:W+R(30,90),y:rowCY(row)+8,hp:d.hp,maxHp:d.hp,speed:d.speed,
-    t:R(0,9),state:'walk',slowT:0,flash:0,dead:false,deadT:0,wait:0,eatF:null};
+    t:R(0,9),state:'walk',slowT:0,flash:0,dead:false,deadT:0,wait:0,eatF:null,seen:false};
 }
 function startLevel(i){
   audio();
@@ -163,13 +195,14 @@ function startLevel(i){
     sel:-1,net:false,
     banner:{txt:'第 '+(i+1)+' 关 · '+LEVELS[i].name,t:0,dur:2.2},
     skyT:R(3,4.5),dragT:R(28,45),dragon:null,chompT:0,winT:-1,tipShown:false,
+    wordN:0,wordIdx:0,
     sunPop:0,toast:null,ghost:null,mx:-99,my:-99};
 }
 
 /* ---------------- 实体生成 ---------------- */
-function spawnSun(x,y,v,fromFlower){
+function spawnSun(x,y,v,fromFlower,word){
   G.suns.push({x,y,v,ty:fromFlower?y+R(6,18):R(LY+40,LY+ROWS*CH-36),
-    state:fromFlower?'sit':'fall',life:fromFlower?9:12,fly:0,rot:R(0,TAU),fromFlower:!!fromFlower});
+    state:fromFlower?'sit':'fall',life:fromFlower?9:12,fly:0,rot:R(0,TAU),fromFlower:!!fromFlower,word:word||null});
 }
 function spawnZombieWave(w){
   const list=[];
@@ -194,6 +227,9 @@ function plantByKey(k,col,row){
   G.frogs.push(f);
   SFX.plant();
   puffParts(f.x,f.y,'#d8f0c0',8);
+  const pw=PLANT_WORDS[k];
+  if(pw){say(pw);
+    G.parts.push({type:'txt',x:f.x,y:f.y-52,vx:R(-6,6),vy:-34,t:0,dur:1,txt:pw,col:'#4f9e3c',size:22});}
   return true;
 }
 function zombieDie(z,splash){
@@ -236,9 +272,13 @@ function update(dt){
   if(G.banner){G.banner.t+=dt;if(G.banner.t>G.banner.dur)G.banner=null;}
   if(G.toast){G.toast.t+=dt;if(G.toast.t>G.toast.dur)G.toast=null;}
 
-  /* 天降阳光 */
+  /* 天降阳光（每第 3 个是单词阳光） */
   G.skyT-=dt;
-  if(G.skyT<=0){G.skyT=R(4.2,6);spawnSun(R(LX+30,LX+COLS*CW-30),-30,25,false);}
+  if(G.skyT<=0){G.skyT=R(4.2,6);
+    G.wordN++;
+    const wsd=G.wordN%3===0?LEVEL_WORDS[G.lv][G.wordIdx++%LEVEL_WORDS[G.lv].length]:null;
+    spawnSun(R(LX+30,LX+COLS*CW-30),-30,25,false,wsd&&wsd.en);
+  }
 
   /* 金蜻蜓彩蛋 */
   if(G.dragon){const d=G.dragon;d.t+=dt;d.x+=95*dt;d.y=d.y0+Math.sin(d.t*3)*24;if(d.x>W+50)G.dragon=null;}
@@ -270,6 +310,10 @@ function updateZombies(dt){
     if(z.dead){z.deadT+=dt;continue;}
     if(z.wait>0){z.wait-=dt;continue;}
     z.t+=dt;z.flash=Math.max(0,z.flash-dt);
+    if(!z.seen&&z.x<W-14){z.seen=true;
+      const zw=ZWORDS[z.type];
+      if(zw){say(zw);
+        G.parts.push({type:'txt',x:Math.min(z.x,W-42),y:z.y-64,vx:0,vy:-26,t:0,dur:1.2,txt:zw,col:'#7a5c34',size:24});}}
     if(z.slowT>0)z.slowT-=dt;
     const sf=z.slowT>0?0.45:1;
     const mouth=z.x-22;
@@ -364,7 +408,11 @@ function updateSuns(dt){
     s.rot+=dt;
     if(s.state==='fall'){s.y+=46*dt;if(s.y>=s.ty)s.state='sit';}
     else if(s.state==='sit'){s.life-=dt;if(s.life<=0)s.state='gone';}
-    else if(s.state==='fly'){s.fly+=dt*3;const k=Math.min(1,s.fly);s.x=s.x0+(66-s.x0)*k;s.y=s.y0+(58-s.y0)*k;if(k>=1){G.sun+=s.v;G.sunPop=.3;SFX.collect();s.state='gone';}}
+    else if(s.state==='fly'){s.fly+=dt*3;const k=Math.min(1,s.fly);s.x=s.x0+(66-s.x0)*k;s.y=s.y0+(58-s.y0)*k;
+      if(k>=1){G.sun+=s.v;G.sunPop=.3;SFX.collect();
+        if(s.word){say(s.word,true);sparkParts(s.x,s.y);
+          G.parts.push({type:'txt',x:s.x,y:s.y-34,vx:0,vy:-38,t:0,dur:1.1,txt:s.word,col:'#2e7d32',size:26});}
+        s.state='gone';}}
   }
   G.suns=G.suns.filter(s=>s.state!=='gone');
 }
@@ -380,11 +428,12 @@ function updateParts(dt){
 }
 
 function winLevel(){
-  G.state='win';SFX.win();
+  G.state='win';SFX.win();say('We win!',true);
   SAVE.unlocked=Math.max(SAVE.unlocked,Math.min(LEVELS.length,G.lv+2));persist();
+  G.winWords=LEVEL_WORDS[G.lv];G.heard=[false,false,false];
   for(let i=0;i<30;i++)G.parts.push({type:'frog',x:R(0,W),y:R(-300,-20),vy:R(60,140),t:0,dur:R(2,3.4),size:R(.5,1)});
 }
-function loseLevel(){G.state='lose';SFX.lose();}
+function loseLevel(){G.state='lose';SFX.lose();say('Try again!',true);}
 
 /* ---------------- 绘制：场景 ---------------- */
 /* 静态背景预烘焙成两张离屏图：BGWATER=水底渐变，BGDECO=岸边+家+芦苇+荷叶（全静态）。
@@ -699,6 +748,7 @@ function drawParts(){
     else if(p.type==='leaf'){ctx.translate(p.x,p.y);ctx.rotate(p.rot);ell(0,0,p.size,p.size*.5);ctx.fillStyle=p.col;ctx.fill();}
     else if(p.type==='spark'){ell(p.x,p.y,p.size*(1-k),p.size*(1-k));ctx.fillStyle=p.col;ctx.fill();}
     else if(p.type==='frog'){drawFrog(p.x,p.y,p.size*.45,'pea',p.t,{blink:false});}
+    else if(p.type==='txt'){txt(p.txt,p.x,p.y,p.size||22,p.col||'#2e7d32','center','bold','rgba(255,255,255,.9)');}
     ctx.restore();
   }
   ctx.globalAlpha=1;
@@ -884,9 +934,22 @@ function render(t){
   drawParts();
   for(const s of G.suns){
     if(s.state==='fly'||s.state==='sit'||s.state==='fall'){
-      ctx.save();ctx.globalAlpha=s.state==='sit'?clamp(s.life/2,0,1):1;
-      drawSunIcon(s.x,s.y,s.state==='fly'?18:22,s.rot);
+      const al=s.state==='sit'?clamp(s.life/2,0,1):1;
+      ctx.save();ctx.globalAlpha=al;
+      if(s.word){ /* 单词阳光：白晕+大一号 */
+        ell(s.x,s.y,31,31);ctx.fillStyle='rgba(255,255,255,.4)';ctx.fill();
+        drawSunIcon(s.x,s.y,s.state==='fly'?20:25,s.rot);
+      }else drawSunIcon(s.x,s.y,s.state==='fly'?18:22,s.rot);
       ctx.restore();
+      if(s.word){
+        ctx.save();ctx.globalAlpha=al;
+        ctx.font='bold 15px '+FONT;
+        const wd=ctx.measureText(s.word).width+18;
+        rr(s.x-wd/2,s.y+28,wd,22,11);ctx.fillStyle='rgba(255,251,232,.94)';ctx.fill();
+        rr(s.x-wd/2,s.y+28,wd,22,11);ctx.strokeStyle='#e0c795';ctx.lineWidth=2;ctx.stroke();
+        txt(s.word,s.x,s.y+40,15,'#e0607a','center','bold');
+        ctx.restore();
+      }
     }
   }
   if(G.dragon)drawDragonfly(G.dragon,t);
@@ -929,15 +992,32 @@ function drawPaused(){
 }
 function drawWin(t){
   const p=drawOverlayPanel('胜利！呱呱！','#ffb63a');
+  const ws=G.winWords||LEVEL_WORDS[G.lv];
+  const heard=G.heard||[false,false,false];
+  /* 三颗星=本关三个单词，点一点听发音 */
   for(let i=0;i<3;i++){
-    const x=W/2+(i-1)*90,y=p.py+140;
-    ctx.save();ctx.translate(x,y);ctx.rotate(Math.sin(t*3+i)*.15);ctx.scale(1.4,1.4);
-    drawStar(0,0,26,'#ffd94d','#ffb63a');ctx.restore();
+    const x=W/2+(i-1)*110,y=p.py+128;
+    ctx.save();ctx.translate(x,y);ctx.rotate(Math.sin(t*3+i)*.15);ctx.scale(1.35,1.35);
+    drawStar(0,0,26,heard[i]?'#ffd94d':'#f2ead0',heard[i]?'#ffb63a':'#d9cba4');ctx.restore();
+    UIHITS.push({x:x-46,y:y-46,w:92,h:92,id:'word'+i});
   }
-  drawFrog(W/2,p.py+228,1.3,'sun',t,{blink:false});
-  button(W/2-240,p.py+296,220,56,G.lv+1<LEVELS.length?'下一关':'返回菜单',24,'next',{bg:'#63c063'});
+  for(let i=0;i<3;i++){
+    const x=W/2+(i-1)*110,y=p.py+188,w2=ws[i];
+    ctx.font='bold 19px '+FONT;
+    const pw=ctx.measureText(w2.en).width+26;
+    rr(x-pw/2,y-21,pw,42,13);ctx.fillStyle=heard[i]?'#eaf7dc':'#fffbe8';ctx.fill();
+    rr(x-pw/2,y-21,pw,42,13);ctx.strokeStyle=heard[i]?'#8cc86a':'#e0c795';ctx.lineWidth=2.5;ctx.stroke();
+    txt(w2.en,x,y-7,19,heard[i]?'#2e7d32':'#a89a72','center','bold');
+    txt(w2.zh,x,y+12,14,heard[i]?'#5d8a48':'#b7ac8c','center');
+    UIHITS.push({x:x-pw/2-6,y:y-23,w:pw+12,h:46,id:'word'+i});
+  }
+  drawFrog(W/2,p.py+250,.9,'sun',t,{blink:false});
+  const all=heard[0]&&heard[1]&&heard[2];
+  button(W/2-240,p.py+296,220,56,G.lv+1<LEVELS.length?'下一关':'返回菜单',24,'next',{bg:'#63c063',disabled:!all});
   button(W/2+20,p.py+296,220,56,'再玩一次',24,'replay',{bg:'#ffb63a'});
-  if(G.lv+1===LEVELS.length)txt('全部通关！青蛙合唱团为你欢呼！',W/2,p.py+372,22,'#2e7d32','center','bold','#fff');
+  const hint=all?(G.lv+1<LEVELS.length?'单词都学会啦，出发去下一关咯！':'全部通关！青蛙合唱团为你欢呼！')
+              :'点点星星，听一听今天学的单词吧！';
+  txt(hint,W/2,p.py+372,20,all?'#2e7d32':'#7a5c34','center','bold',all?'rgba(255,255,255,.5)':'rgba(255,255,255,.5)');
 }
 function drawLose(t){
   const p=drawOverlayPanel('僵尸跳进池塘啦！','#8fa687');
@@ -996,6 +1076,12 @@ function onClick(x,y){
     return;
   }
   if(G.state==='win'){
+    if(id&&id.startsWith('word')){
+      const i=+id.slice(4);
+      if(!G.heard[i]){G.heard[i]=true;SFX.ding();sparkParts(W/2+(i-1)*110,278);}
+      say(G.winWords[i].en,true);
+      return;
+    }
     if(id==='next'){if(G.lv+1<LEVELS.length)startLevel(G.lv+1);else G=null;}
     else if(id==='replay')startLevel(G.lv);
     else if(id==='menu')G=null;
