@@ -26,7 +26,9 @@ const R=(a,b)=>a+Math.random()*(b-a);
 const RI=n=>Math.floor(Math.random()*n);
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const QS=new URLSearchParams(location.search);
-const TSCALE=clamp(parseFloat(QS.get('fast')||'1')||1,1,10);
+/* 总节奏开关：默认 0.75 = 全局慢 25%（僵尸/阳光/波次/冷却一起等比放慢，小朋友跟得上）。
+   URL 可调：?fast=1 原速、?fast=1.2 加速、?fast=0.6 更慢（供家长/测试用） */
+const TSCALE=clamp(parseFloat(QS.get('fast')||'0.75')||0.75,0.5,10);
 
 const DPR=Math.min(window.devicePixelRatio||1,2);
 cv.width=W*DPR;cv.height=H*DPR;
